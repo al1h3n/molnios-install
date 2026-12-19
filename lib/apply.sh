@@ -62,7 +62,7 @@ apply_nix() {
   case "$os" in
     nixos)
       info "nixos-rebuild switch (#$host)"
-      as_root nixos-rebuild switch --flake "$flake#$host" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
+      as_root nixos-rebuild switch --flake "$flake#$host" "${FLAKE_CFG[@]}" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
       ;;
     darwin)
       info "darwin-rebuild switch (#$host)"
@@ -70,10 +70,10 @@ apply_nix() {
       # own pinned nix-darwin input. Activation needs root since nix-darwin 25.05.
       # Absolute paths: sudo resets PATH on macOS and would not find nix.
       if exists darwin-rebuild; then
-        as_root "$(command -v darwin-rebuild)" switch --flake "$flake#$host" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
+        as_root "$(command -v darwin-rebuild)" switch --flake "$flake#$host" "${FLAKE_CFG[@]}" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
       else
         as_root "$(command -v nix)" --extra-experimental-features 'nix-command flakes' \
-          run "$flake#darwin-rebuild" -- switch --flake "$flake#$host" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
+          "${FLAKE_CFG[@]}" run "$flake#darwin-rebuild" -- switch --flake "$flake#$host" "${FLAKE_CFG[@]}" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
       fi
       ;;
     arch | debian | alpine)
@@ -84,11 +84,13 @@ apply_nix() {
       elif [ "$os" != alpine ]; then
         info "system-manager switch (#$host)"
         # --sudo: builds as you, activates /etc and systemd units as root.
-        run_cmd nixf run "$flake#system-manager" -- switch --flake "$flake#$host" --sudo
+        # NIX_CONFIG, not FLAKE_CFG: the nix these tools run themselves reads
+        # the flake again, and only the environment reaches it.
+        NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}accept-flake-config = true" run_cmd nixf run "$flake#system-manager" -- switch --flake "$flake#$host" --sudo
       fi
       info "home-manager switch (#$user@$host)"
       # -b backup: existing file in way is renamed, never overwritten.
-      run_cmd nixf run "$flake#home-manager" -- switch --flake "$flake#$user@$host" -b backup
+      NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}accept-flake-config = true" run_cmd nixf run "$flake#home-manager" -- switch --flake "$flake#$user@$host" -b backup
       gpu_setup "$flake" "$host" "$user"
       ;;
   esac
@@ -102,8 +104,8 @@ gpu_setup() {
     run_cmd non-nixos-gpu-setup "(from homeConfigurations.\"$user@$host\")"
     return 0
   fi
-  pkg=$(nixf build --no-link --print-out-paths \
-    "$flake#homeConfigurations.\"$user@$host\".config.targets.genericLinux.gpu.setupPackage" 2>/dev/null) || return 0
+  pkg=$(nixf build --no-link --print-out-paths --impure --expr \
+    "$(flake_expr "$flake").homeConfigurations.\"$user@$host\".config.targets.genericLinux.gpu.setupPackage" 2>/dev/null) || return 0
   [ -x "$pkg/bin/non-nixos-gpu-setup" ] || return 0
   info "linking nix GPU drivers (non-nixos-gpu-setup)"
   as_root "$pkg/bin/non-nixos-gpu-setup" || warn "GPU setup failed - nix GUI apps may not start"

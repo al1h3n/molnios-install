@@ -57,6 +57,22 @@ confirm() {
 # nix with flakes on, even before /etc/nix/nix.conf says so.
 nixf() { nix --extra-experimental-features 'nix-command flakes' "$@"; }
 
+# molnixos' flake.nix has a nixConfig (its binary caches). Nix applies it to
+# every `<flake>#attr` command and asks y/N to trust each value - and as a user
+# nix does not trust yet (fresh install) it then warns that they were ignored.
+#
+# flake_expr <flake> - the flake's outputs as a nix expression, for lookups:
+#   builtins.getFlake never applies nixConfig, so no question, no warning.
+#   Lookups download nothing from the caches, so they lose nothing.
+flake_expr() { printf '(builtins.getFlake "%s")' "$(cd "$1" && pwd -P)"; }
+
+# FLAKE_CFG - for the switch: trust this flake's nixConfig for that one command,
+#   no question. Only on our own commands - accept-flake-config in nix.conf
+#   would let ANY flake pick your substituters. The caches are active either
+#   way: root (nixos/darwin) is a trusted user, and on Arch/Debian/Alpine
+#   caches_prepare already put them in nix.conf.
+FLAKE_CFG=(--option accept-flake-config true)
+
 # Lines of file, without blank lines or # comments.
 lines() { [ -f "$1" ] && grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' "$1" || true; }
 

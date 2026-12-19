@@ -120,12 +120,12 @@ host_for_name() {
     printf '%s' "$name"
     return 0
   fi
-  nixf eval --raw "$flake#lib.hosts" --apply "hs: let m = builtins.filter (n: (hs.\${n}.machineName or n) == \"$name\") (builtins.attrNames hs); in if m == [ ] then \"$name\" else builtins.head m" 2>/dev/null ||
+  nixf eval --raw --impure --expr "$(flake_expr "$flake").lib.hosts" --apply "hs: let m = builtins.filter (n: (hs.\${n}.machineName or n) == \"$name\") (builtins.attrNames hs); in if m == [ ] then \"$name\" else builtins.head m" 2>/dev/null ||
     printf '%s' "$name"
 }
 
 host_value() {
-  nixf eval --raw "$1#lib.hosts.\"$2\"" --apply "$3"
+  nixf eval --raw --impure --expr "$(flake_expr "$1").lib.hosts.\"$2\"" --apply "$3"
 }
 
 # user_value <flake> <host> <login> <field> <default> - a per-user value
