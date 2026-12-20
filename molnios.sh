@@ -320,9 +320,9 @@ main() {
   # 2. Flake inputs: committed lock (CI bumps daily); -fu updates here instead.
   if [ "$FLAKE_UPDATE" = 1 ]; then
     info "updating flake inputs to their latest versions"
-    run_cmd nixf flake update --flake "$flake"
+    run_cmd nixf flake update --flake "$flake" "${FLAKE_CFG[@]}"
   else
-    run_cmd nixf flake lock "$flake" # only adds missing inputs
+    run_cmd nixf flake lock "$flake" "${FLAKE_CFG[@]}" # only adds missing inputs
   fi
 
   # Dry run does not create new host, so read its template instead.
