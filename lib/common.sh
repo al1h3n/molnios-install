@@ -27,6 +27,25 @@ run_cmd() {
   "$@"
 }
 
+# gc_quiet - nix-collect-garbage -d as the user (Home Manager generations live
+# in ~/.local/state) and then as root (system generations), with the per-path
+# output hidden so earlier errors stay on a TTY screen. Prints only the freed
+# space, or the log on failure.
+gc_quiet() {
+  gc=$(command -v nix-collect-garbage) || { warn "nix-collect-garbage not found"; return 0; }
+  if [ "${DRY_RUN:-0}" = 1 ]; then run_cmd "$gc" -d; as_root "$gc" -d; return 0; fi
+  log=$(mktemp "${TMPDIR:-/tmp}/molnios-gc.XXXXXX")
+  # Full path: sudo's secure_path may not include the nix profile.
+  if "$gc" -d >"$log" 2>&1 && as_root "$gc" -d >>"$log" 2>&1; then
+    ok "garbage collected: $(grep 'freed' "$log" | paste -sd ';' - | sed 's/;/; /g')"
+    rm -f "$log"
+  else
+    rc=$?
+    tail -n 15 "$log" >&2
+    warn "nix-collect-garbage failed (exit $rc), full log: $log"
+  fi
+}
+
 # as_root CMD... - same, with sudo/doas when we are not root already.
 # Installer itself runs as normal user (nix and Home Manager must),
 # and only escalates for package managers and system activation.

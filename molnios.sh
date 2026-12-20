@@ -17,7 +17,7 @@
 #   With --preset native, step 4 uses plain package lists and symlinks
 #   instead of nix (fallback.sh).
 #
-# V1 installer was removed in 2026-12 (see deprecated/ in git history).
+# V1 installer (deprecated/, functions/, run/) was removed in 2026-12; see git history.
 # Repos pulled to latest; flake.lock comes from git (molnixos CI bumps it daily).
 # `--update` also upgrades every distro package. `-fu` updates inputs locally.
 set -euo pipefail
@@ -374,7 +374,7 @@ main() {
 
   if [ "$GC" = 1 ]; then
     info "collecting garbage"
-    run_cmd nix-collect-garbage -d
+    gc_quiet
   fi
   if [ "$DRY_RUN" = 1 ]; then
     ok "dry run finished - nothing was changed."

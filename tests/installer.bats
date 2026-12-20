@@ -508,3 +508,30 @@ hw_flake() { # a molnixos-like repo that git-ignores hardware files, like the re
   parse_args -udpcgH nixOS-MolniPC -nc
   [ "$UPDATE" = 1 ] && [ "$PHOTOS" = 1 ] && [ "$GC" = 1 ] && [ "$HOST" = nixOS-MolniPC ] && [ "$CACHES" = 0 ]
 }
+
+# ── gc_quiet ─────────────────────────────────────────────────────────────
+fake_gc() {
+  mkdir -p "$TMP/bin"
+  printf '#!/bin/sh\n%s\n' "$1" >"$TMP/bin/nix-collect-garbage"
+  as_root() { "$@"; } # no sudo in tests
+  chmod +x "$TMP/bin/nix-collect-garbage"
+  export PATH="$TMP/bin:$PATH" TMPDIR="$TMP"
+}
+
+@test "gc_quiet: hides per-path output, prints freed space" {
+  fake_gc 'echo "deleting /nix/store/aaa-x"; echo "deleting /nix/store/bbb-y"; echo "2 store paths deleted, 1.50 MiB freed"'
+  run gc_quiet
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"2 store paths deleted, 1.50 MiB freed; 2 store paths deleted, 1.50 MiB freed"* ]]
+  [[ "$output" != *"/nix/store"* ]]
+  [ -z "$(ls "$TMP" | grep molnios-gc)" ]
+}
+
+@test "gc_quiet: failure shows exit code and keeps log" {
+  fake_gc 'echo "deleting /nix/store/aaa-x"; echo "error: permission denied" >&2; exit 3'
+  run gc_quiet
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"error: permission denied"* ]]
+  [[ "$output" == *"exit 3"* ]]
+  [ -n "$(ls "$TMP" | grep molnios-gc)" ]
+}
