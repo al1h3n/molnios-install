@@ -7,6 +7,7 @@
 #   services-<systemd|openrc>.txt               services to enable
 #   links.tsv                                   "<target in $HOME><TAB><source in molnios-shared>"
 #   templates.tsv                               "<target><TAB><template>" (@HOME@ ... filled in)
+#   options.env                                 backups=<n>, forceLinks= (host/user flags)
 # So package lists and symlinks are same data nix presets
 # use - just applied with the distro package manager and `ln -s`.
 
@@ -41,6 +42,9 @@ fallback_apply() {
     [ ${#units[@]} -eq 0 ] || service_enable "$os" "${units[@]}"
   fi
 
+  # Flags from distro.nix / host / user (no file: defaults).
+  BACKUPS=$(sed -n 's/^backups=//p' "$dir/options.env" 2>/dev/null)
+  BACKUPS=${BACKUPS:-1}
   links_apply "$dir/links.tsv" "$shared"
   templates_apply "$dir/templates.tsv" "$shared"
   if [ -s "$dir/skipped.txt" ]; then
@@ -78,9 +82,21 @@ templates_apply() {
   done <"$tsv"
 }
 
+# backup_rotate <path> - path -> <path>.backup; older ones shift to .backup.1 ...
+# BACKUPS (default 1) = how many are kept, 0 = none. Same as molnixos molni-backup.
+backup_rotate() {
+  local f=$1 n=${BACKUPS:-1} i
+  _slot() { if [ "$1" -eq 0 ]; then echo "$f.backup"; else echo "$f.backup.$1"; fi; }
+  if [ "$n" -eq 0 ]; then run_cmd rm -rf "$f"; return; fi
+  run_cmd rm -rf "$(_slot $((n - 1)))"
+  for ((i = n - 1; i > 0; i--)); do
+    if [ -e "$(_slot $((i - 1)))" ] || [ -L "$(_slot $((i - 1)))" ]; then run_cmd mv "$(_slot $((i - 1)))" "$(_slot "$i")"; fi
+  done
+  run_cmd mv "$f" "$(_slot 0)"
+}
+
 # links_apply <links.tsv> <shared dir> - plain symlinks, with backups.
-# A real file in the way is moved to <file>.backup (never deleted); an old
-# symlink is replaced.
+# Real file/dir in the way -> backup_rotate; old symlink replaced.
 links_apply() {
   local tsv=$1 shared=$2 target src
   while IFS=$'\t' read -r target src || [ -n "$target" ]; do
@@ -93,7 +109,7 @@ links_apply() {
     fi
     run_cmd mkdir -p "$(dirname "$target")"
     if [ -e "$target" ] && [ ! -L "$target" ]; then
-      run_cmd mv "$target" "$target.backup"
+      backup_rotate "$target"
     fi
     run_cmd ln -sfn "$src" "$target"
   done <"$tsv"

@@ -236,6 +236,30 @@ hw_flake() { # a molnixos-like repo that git-ignores hardware files, like the re
   [[ "$output" == *"link source missing"* ]]
 }
 
+@test "links_apply: BACKUPS=1 replaces old backup (dir), not nested" {
+  shared="$TMP/shared"
+  mkdir -p "$shared/config/niri" "$HOME/.config/niri" "$HOME/.config/niri.backup"
+  echo new >"$shared/config/niri/niri.kdl"
+  echo cur >"$HOME/.config/niri/niri.kdl"
+  echo old >"$HOME/.config/niri.backup/niri.kdl"
+  printf '.config/niri\tconfig/niri\n' >"$TMP/links.tsv"
+  BACKUPS=1 run links_apply "$TMP/links.tsv" "$shared"
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$HOME/.config/niri")" = "$shared/config/niri" ]
+  [ "$(cat "$HOME/.config/niri.backup/niri.kdl")" = cur ]
+  [ ! -e "$HOME/.config/niri.backup/niri" ]
+  [ ! -e "$HOME/.config/niri.backup.1" ]
+}
+
+@test "backup_rotate: BACKUPS=3 keeps newest three, 0 keeps none" {
+  f="$HOME/a"
+  for v in 1 2 3 4; do echo "$v" >"$f"; BACKUPS=3 backup_rotate "$f"; done
+  [ "$(cat "$f.backup")" = 4 ] && [ "$(cat "$f.backup.1")" = 3 ] && [ "$(cat "$f.backup.2")" = 2 ]
+  [ ! -e "$f.backup.3" ]
+  echo x >"$HOME/b"; BACKUPS=0 backup_rotate "$HOME/b"
+  [ ! -e "$HOME/b" ] && [ ! -e "$HOME/b.backup" ]
+}
+
 @test "links_remove: removes only our links and restores backups" {
   shared="$TMP/shared"
   mkdir -p "$shared/config" "$HOME/.config"

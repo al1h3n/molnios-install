@@ -89,7 +89,7 @@ apply_nix() {
         NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}accept-flake-config = true" run_cmd nixf run "$flake#system-manager" -- switch --flake "$flake#$host" --sudo
       fi
       info "home-manager switch (#$user@$host)"
-      # -b backup: existing file in way is renamed, never overwritten.
+      # -b backup: fallback only; molnixos sets home.backupCommand (host `backups`).
       NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}accept-flake-config = true" run_cmd nixf run "$flake#home-manager" -- switch --flake "$flake#$user@$host" -b backup
       gpu_setup "$flake" "$host" "$user"
       ;;

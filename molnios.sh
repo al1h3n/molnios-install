@@ -59,6 +59,7 @@ ${BOLD}Options:${RESET}
                          Homebrew), then apply
   -fu, --flake-update    also run "nix flake update" here (default: use the
                          committed flake.lock, so the checkout stays clean)
+      --locked           use the committed flake.lock (the default; old flag)
   -H, --host NAME        host folder in molnixos/hosts (default: the one
                          named like this machine, or whose machineName it is)
   -fb, --flake-branch B      use branch B of molnixos
@@ -71,16 +72,21 @@ ${BOLD}Options:${RESET}
   -nc, --no-caches       no binary caches but cache.nixos.org: sets
                          caches = false; in hosts/<host> (--caches: back on).
                          On by default; the list is molnixos lib/caches.nix
+  -fl, --force-links 1|0 configs apps write (niri, VSCodium settings) link to
+                         your dotfiles checkout (1, default) or are copies (0)
+  -bk, --backups N       .backup copies kept per replaced file (default 1,
+                         0 = none). Both write userOverrides.<you> in
+                         hosts/<host>: this machine only, over your user file
       --nix-conf merge|temp  Arch/Debian/Alpine: how caches reach nix.conf
                          before the first switch. merge (default): add missing
                          ones, skip when all are there. temp: put your old
                          nix.conf back afterwards if it had its own mirrors
   -cg, --collect-garbage delete old nix generations afterwards
   -re, --reboot          reboot when done
-  -y, -np, --yes         never ask, answer yes
+  -y, -np, --yes, --no-prompt   never ask, answer yes
   -n, --dry-run          only print what would be done
       --nix-installer rust|classic   how to install nix (default: rust)
-  -h, --help             this help
+  -h, -?, --help         this help
 
 Short flags bundle: -udpcgH nixOS-MolniPC = -u -dp -cg -H nixOS-MolniPC
 (a flag with a value, like -H, goes last).
@@ -102,12 +108,13 @@ EOF
 PRESET="" HOST="" UPDATE=0 FLAKE_UPDATE=0 PHOTOS=0 VIDEOS=0 GC=0 REBOOT=0
 ASSUME_YES=0 DRY_RUN=0 NIX_INSTALLER=rust FLAKE_BRANCH="" SHARED_BRANCH="" INSTALLER_BRANCH=""
 CACHES="" NIX_CONF_MODE=merge # CACHES: "" = as host file says, 0/1 = --no-caches/--caches
+FORCE_LINKS="" BACKUPS="" # "" = as the files say
 
 # Short flags may be bundled: "-udpcgH host" = "-u -dp -cg -H host".
 # Split by longest match, so -np stays --yes (not -n -p) and -nn --no-nix.
-# A flag that takes a value (-H -p -fb -sb -ib) has to come last.
-SHORT_FLAGS="fu dp dv cg re np nn nc fb sb ib u y n p H h" # two-letter first
-VALUE_FLAGS=" H p fb sb ib "
+# A flag that takes a value (-H -p -fb -sb -ib -fl -bk) has to come last.
+SHORT_FLAGS="fu dp dv cg re np nn nc fl bk fb sb ib u y n p H h" # two-letter first
+VALUE_FLAGS=" H p fb sb ib fl bk "
 split_flags() {
   local rest=${1#-} f
   [ -n "$rest" ] || return 1
@@ -145,6 +152,12 @@ parse_args() {
       -dv | --download-videos) VIDEOS=1 ;;
       -nc | --no-caches) CACHES=0 ;;
       --caches) CACHES=1 ;;
+      -fl | --force-links)
+        case "${2-}" in 1 | true) FORCE_LINKS=true ;; 0 | false) FORCE_LINKS=false ;; *) die "$1 needs 1 or 0" ;; esac
+        shift ;;
+      -bk | --backups)
+        case "${2-}" in '' | *[!0-9]*) die "$1 needs a number (0 = none)" ;; esac
+        BACKUPS=$((10#$2)); shift ;;
       --nix-conf) NIX_CONF_MODE=${2:-}; shift ;;
       -cg | --collect-garbage) GC=1 ;;
       -re | --reboot) REBOOT=1 ;;
@@ -289,6 +302,15 @@ main() {
   fi
   if [ -n "$CACHES" ]; then
     host_set "$flake/hosts/$HOST/default.nix" caches "$([ "$CACHES" = 1 ] && echo true || echo false)"
+    run_cmd git -C "$flake" add "hosts/$HOST"
+  fi
+  # userOverrides: applied last, so it beats the user file, on this host only.
+  if [ -n "$FORCE_LINKS" ]; then
+    host_set "$flake/hosts/$HOST/default.nix" "userOverrides.$user.forceLinks" "$FORCE_LINKS"
+    run_cmd git -C "$flake" add "hosts/$HOST"
+  fi
+  if [ -n "$BACKUPS" ]; then
+    host_set "$flake/hosts/$HOST/default.nix" "userOverrides.$user.backups" "$BACKUPS"
     run_cmd git -C "$flake" add "hosts/$HOST"
   fi
   if [ "$os" = nixos ]; then
