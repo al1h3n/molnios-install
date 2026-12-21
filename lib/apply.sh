@@ -56,25 +56,30 @@ arch_enable_multilib() {
   as_root sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
 }
 
+# nh_path <flake> - nh: one compact build view (rom) + package diff instead of
+# thousands of nix log lines. On PATH after the first switch (nix-tools app);
+# before that, the flake's own pinned copy.
+nh_path() {
+  if exists nh; then
+    command -v nh
+  else
+    printf '%s/bin/nh\n' "$(nixf build --no-link --print-out-paths "$1#nh" "${FLAKE_CFG[@]}")"
+  fi
+}
+
 # apply_nix <flake> <host> <os> <user> - build and activate everything.
 apply_nix() {
-  local flake=$1 host=$2 os=$3 user=$4
+  local flake=$1 host=$2 os=$3 user=$4 nh kind
+  nh=$(nh_path "$flake") || die "could not get nh from $flake"
   case "$os" in
-    nixos)
-      info "nixos-rebuild switch (#$host)"
-      as_root nixos-rebuild switch --flake "$flake#$host" "${FLAKE_CFG[@]}" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
-      ;;
-    darwin)
-      info "darwin-rebuild switch (#$host)"
-      # First run: darwin-rebuild does not exist yet, so run it from flake's
-      # own pinned nix-darwin input. Activation needs root since nix-darwin 25.05.
-      # Absolute paths: sudo resets PATH on macOS and would not find nix.
-      if exists darwin-rebuild; then
-        as_root "$(command -v darwin-rebuild)" switch --flake "$flake#$host" "${FLAKE_CFG[@]}" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
-      else
-        as_root "$(command -v nix)" --extra-experimental-features 'nix-command flakes' \
-          "${FLAKE_CFG[@]}" run "$flake#darwin-rebuild" -- switch --flake "$flake#$host" "${FLAKE_CFG[@]}" ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
-      fi
+    nixos | darwin)
+      kind=$os
+      [ "$os" = nixos ] && kind=os
+      info "nh $kind switch (#$host)"
+      # As root (-R): only root's build may use CACHE_OPTS (untrusted users'
+      # substituters are ignored). PATH: sudo resets it, nh calls nix by name.
+      as_root env "PATH=$PATH" "$nh" "$kind" switch -R "$flake" -H "$host" --accept-flake-config \
+        -- ${CACHE_OPTS[@]+"${CACHE_OPTS[@]}"}
       ;;
     arch | debian | alpine)
       # system-manager talks to systemd; skip it where systemd is not PID 1
@@ -88,9 +93,9 @@ apply_nix() {
         # the flake again, and only the environment reaches it.
         NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}accept-flake-config = true" run_cmd nixf run "$flake#system-manager" -- switch --flake "$flake#$host" --sudo
       fi
-      info "home-manager switch (#$user@$host)"
+      info "nh home switch (#$user@$host)"
       # -b backup: fallback only; molnixos sets home.backupCommand (host `backups`).
-      NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}accept-flake-config = true" run_cmd nixf run "$flake#home-manager" -- switch --flake "$flake#$user@$host" -b backup
+      run_cmd "$nh" home switch "$flake" -c "$user@$host" -b backup --accept-flake-config
       gpu_setup "$flake" "$host" "$user"
       ;;
   esac

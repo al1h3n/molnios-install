@@ -49,9 +49,9 @@ molnios-install/molnios.sh
 
 | OS | Before running | What the script does |
 | :--- | :--- | :--- |
-| NixOS | nothing | copies `/etc/nixos/hardware-configuration.nix` into `hosts/<host>/` (staged with `git add -f`, never committed), `nixos-rebuild switch` with hosts/MolniPC as the template |
-| macOS | `xcode-select --install` | installs nix + Homebrew (nix-homebrew), `darwin-rebuild switch` |
-| Arch | nothing | nix, pacman/AUR packages nix cannot do well, system-manager, Home Manager |
+| NixOS | nothing | copies `/etc/nixos/hardware-configuration.nix` into `hosts/<host>/` (staged with `git add -f`, never committed), `nh os switch` with hosts/MolniPC as the template |
+| macOS | `xcode-select --install` | installs nix + Homebrew (nix-homebrew), `nh darwin switch` |
+| Arch | nothing | nix, pacman/AUR packages nix cannot do well, system-manager, Home Manager (`nh home switch`) |
 | Debian/Ubuntu | nothing | nix, apt packages, system-manager, Home Manager |
 | Alpine | `apk add bash git curl` | nix from apk (OpenRC), apk packages, Home Manager |
 

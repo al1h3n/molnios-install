@@ -23,7 +23,7 @@
 NIX_CONF=${MOLNI_NIX_CONF:-/etc/nix/nix.conf}
 NIXCONF_BEGIN='# molnios binary caches - begin (written by molnios.sh, list: molnixos lib/caches.nix)'
 NIXCONF_END='# molnios binary caches - end'
-CACHE_OPTS=()     # extra arguments for nixos-rebuild / darwin-rebuild
+CACHE_OPTS=()     # extra nix build arguments for nh os/darwin switch (root)
 NIXCONF_BACKUP="" # temp mode: copy of nix.conf before this run
 NIXCONF_WRITTEN="" # temp mode: what this run wrote, to spot a later takeover
 

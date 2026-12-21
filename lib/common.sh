@@ -85,7 +85,7 @@ nixf() { nix --extra-experimental-features 'nix-command flakes' "$@"; }
 #   Lookups download nothing from the caches, so they lose nothing.
 flake_expr() { printf '(builtins.getFlake "%s")' "$(cd "$1" && pwd -P)"; }
 
-# FLAKE_CFG - for flake lock/update and the switch: trust this flake's nixConfig for that one command,
+# FLAKE_CFG - for flake lock/update and builds: trust this flake's nixConfig for that one command,
 #   no question. Only on our own commands - accept-flake-config in nix.conf
 #   would let ANY flake pick your substituters. The caches are active either
 #   way: root (nixos/darwin) is a trusted user, and on Arch/Debian/Alpine
